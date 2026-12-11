@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no" ?>
+<package format="1" xmlns="https://wiki.freecad.org/Package_Metadata">
+  <name>ScanLab</name>
+  <description>From a 3D scan to a parametric model: import meshes and point clouds from 3D scanners, light proxy while the view moves, 3-2-1 and principal-axes alignment</description>
+  <version>0.1.0</version>
+  <date>2026-12-11</date>
+  <maintainer email="oficinerobotica.cad@gmail.com">OficineRobotica</maintainer>
+  <license file="LICENSE">LGPL-2.1-or-later</license>
+  <url type="repository" branch="main">https://github.com/oficinerobotica/ScanLab</url>
+  <url type="readme">https://github.com/oficinerobotica/ScanLab/blob/main/README.md</url>
+  <url type="bugtracker">https://github.com/oficinerobotica/ScanLab/issues</url>
+  <icon>resources/icons/ScanLab.svg</icon>
+
+  <content>
+    <workbench>
+      <name>ScanLab</name>
+      <classname>ScanLabWorkbench</classname>
+      <subdirectory>./</subdirectory>
+      <icon>resources/icons/ScanLab.svg</icon>
+      <freecadmin>1.0.0</freecadmin>
+      <tag>3d-scan</tag>
+      <tag>mesh</tag>
+      <tag>point-cloud</tag>
+      <tag>reverse-engineering</tag>
+      <tag>alignment</tag>
+    </workbench>
+  </content>
+
+</package>

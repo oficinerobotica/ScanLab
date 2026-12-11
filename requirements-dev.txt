@@ -1,0 +1,5 @@
+# Tools to test and check ScanLab from a terminal (not needed to use it).
+numpy
+pytest
+ruff
+mypy
