@@ -24,8 +24,11 @@ class ScanLabWorkbench(Workbench):  # noqa: F821 - provided by FreeCAD
 
         i18n.install()
         names = commands.register()
-        self.appendToolbar("ScanLab", names)
-        self.appendMenu("ScanLab", names)
+        # The settings sit apart, after a separator.
+        tools = [n for n in names if n != "ScanLab_Settings"]
+        tools += ["Separator", "ScanLab_Settings"]
+        self.appendToolbar("ScanLab", tools)
+        self.appendMenu("ScanLab", tools)
 
     def Activated(self):
         """Nothing to start: ScanLab's hooks start with what needs them."""

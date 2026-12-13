@@ -1,37 +1,35 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 # Copyright (c) 2026 OficineRobotica
-"""The floating panel: one QML card over the 3D view.
+"""The panel: one QML page in FreeCAD's task panel, as in Part Design.
 
-Like ShowRoom's in-view light panel, the card is a transparent
-``QQuickWidget`` on top of the 3D view's own widget. It is not a FreeCAD
-task dialog, on purpose: it stays open while the user creates a sketch,
-which needs the task view and the edit mode for itself.
-
-* One panel at a time: opening another closes the current one.
-* The card is dragged by its header; its position is remembered and kept
-  inside the view when the view is resized.
+* The task box gives the title, the icon and the OK / Cancel buttons; OK
+  calls the controller's "apply", Cancel its "cancel". A controller with
+  ``has_apply = True`` also gets an Apply button, which calls its
+  "apply_keep": the change is made and the panel stays open, for more
+  changes on top (Cancel then closes without undoing what was applied,
+  as in FreeCAD's own dialogs). The page itself is
+  a ``QQuickWidget`` as tall as its content: the task panel scrolls.
+* One panel at a time, and none while another task (a sketch, a Part
+  Design feature) is open: FreeCAD's task panel holds one dialog.
 * Each panel has the lifecycle scope ``panel``, bound to its document.
   Releasing the scope closes the panel, and closing the panel releases
-  the scope: whichever happens first (Cancel, Apply, the document or the
-  view closing), every hook the panel installed goes with it.
-* The widget is never deleted from inside a QML signal handler (that ends
-  FreeCAD with qFatal): it is hidden at once and deleted by
-  ``deleteLater`` once the handler has returned.
-* Mouse events on the card are accepted, so they never reach the 3D view
-  underneath (a wheel over a slider would zoom the view too).
+  the scope: whichever happens first (OK, Cancel, the document closing),
+  every hook the panel installed goes with it.
+* The task dialog is never closed from inside a QML signal handler (that
+  deletes the widget the handler runs in and ends FreeCAD with qFatal):
+  the widget is hidden at once and the dialog closed by a zero timer.
 """
 
 from __future__ import annotations
 
-from functools import cache
 from typing import Any
 
-from scanlab import QML, lifecycle, prefs
+from scanlab import QML, icon, lifecycle
+from scanlab.i18n import translate
 from scanlab.ui.bridge import Controller, make_bridge, make_theme
 
 SCOPE = "panel"
-WIDTH = 340  # px at 15 px text
-MARGIN = 14  # px from the edges of the view
+MIN_WIDTH = 300  # px at 15 px text
 
 _current: dict[str, Any] = {}
 
@@ -59,33 +57,46 @@ def current() -> Controller | None:
     return _current.get("controller")
 
 
-def open_panel(controller: Controller) -> bool:
-    """Show ``controller``'s panel over its document's 3D view.
+def other_task_open() -> bool:
+    """True while a task that isn't a ScanLab panel is open."""
+    import FreeCADGui
 
-    False when it can't be shown (no view, no Qt Quick).
+    return bool(FreeCADGui.Control.activeDialog()) and not _current
+
+
+def open_panel(controller: Controller, icon_name: str) -> bool:
+    """Show ``controller``'s panel in the task panel.
+
+    The task box takes its title from the controller's state.
+
+    False when it can't be shown: another task is open (the user is told),
+    or Qt Quick is missing.
     """
-    close()
     import FreeCAD
     import FreeCADGui
-    from PySide import QtCore
+    from PySide import QtCore, QtGui
 
+    close_now()
+    if FreeCADGui.Control.activeDialog():
+        FreeCAD.Console.PrintWarning(translate(
+            "ScanLab", "ScanLab: close the open task first.") + "\n")
+        return False
     if not quick_usable():
         FreeCAD.Console.PrintWarning(
             "ScanLab: Qt Quick is not available here: the panels can't "
             "be shown. Use the property editor instead.\n")
         return False
-    view = _view_widget(FreeCADGui, controller.document)
-    if view is None:
-        return False
     registry = lifecycle.registry()
     registry.open(SCOPE, controller.document)
     theme = make_theme()
     bridge = make_bridge(controller, theme)
-    quick = _quick_class()(view)
-    quick.setAttribute(QtCore.Qt.WA_AlwaysStackOnTop, True)
-    quick.setAttribute(QtCore.Qt.WA_TranslucentBackground, True)
-    quick.setClearColor(QtCore.Qt.transparent)
+    from PySide6 import QtQuickWidgets
+
+    quick = QtQuickWidgets.QQuickWidget()
+    quick.setClearColor(QtGui.QColor(theme["window"]))
     quick.setResizeMode(quick.ResizeMode.SizeRootObjectToView)
+    quick.setMinimumWidth(int(MIN_WIDTH * theme["s"]))
+    quick.setFocusPolicy(QtCore.Qt.StrongFocus)
     quick.rootContext().setContextProperty("bridge", bridge)
     quick.setSource(QtCore.QUrl.fromLocalFile(str(QML / controller.qml)))
     if quick.status() != quick.Status.Ready:
@@ -96,23 +107,30 @@ def open_panel(controller: Controller) -> bool:
         return False
     # The bridge lives as long as the widget: QML never sees it vanish.
     bridge.setParent(quick)
+    quick.setWindowTitle(str(controller.state().get("title", "ScanLab")))
+    quick.setWindowIcon(QtGui.QIcon(icon(icon_name)))
+    task = TaskPanel(quick, bridge, bool(getattr(controller, "has_apply",
+                                                 False)))
     _current.update(controller=controller, quick=quick, bridge=bridge,
-                    view=view, theme=theme, height=0)
+                    theme=theme, task=task)
     bridge.heightChanged.connect(registry.guard(SCOPE, _set_height))
-    bridge.dragged.connect(registry.guard(SCOPE, _drag))
-    registry.event_filter(SCOPE, view, _view_event)
     registry.add(SCOPE, _teardown)
-    token = id(quick)
-    quick.destroyed.connect(lambda *_: _view_closed(token))
     _set_height(float(quick.rootObject().property("wantedHeight") or 0))
-    quick.show()
-    quick.raise_()
+    FreeCADGui.Control.showDialog(task)
     return True
 
 
 def close() -> None:
     """Close the open panel, if any (safe from inside a QML handler)."""
     lifecycle.registry().release(SCOPE)
+
+
+def close_now() -> None:
+    """Close the open panel and its task at once (not from QML)."""
+    task = _current.get("task")
+    close()
+    if task is not None:
+        task.close_dialog()
 
 
 def refresh() -> None:
@@ -127,112 +145,129 @@ def theme() -> dict[str, Any]:
     return dict(_current.get("theme", {}))
 
 
-def _view_closed(token: int) -> None:
-    """The card went with its 3D view: release the panel's hooks.
+class TaskPanel:
+    """The task dialog FreeCAD shows: its page and its two buttons."""
 
-    A card deleted after its panel closed is not the open one any more.
-    """
-    if id(_current.get("quick")) == token:
-        lifecycle.registry().release(SCOPE)
+    def __init__(self, quick: Any, bridge: Any,
+                 with_apply: bool = False) -> None:
+        self.form = quick
+        self.bridge = bridge
+        self.with_apply = with_apply
+        self.alive = True
+
+    def getStandardButtons(self) -> int:  # noqa: N802 - FreeCAD API
+        """OK and Cancel, as every task; Apply too when asked."""
+        from PySide import QtWidgets
+
+        buttons = QtWidgets.QDialogButtonBox.StandardButton
+        wanted = buttons.Ok | buttons.Cancel
+        if self.with_apply:
+            wanted |= buttons.Apply
+        return int(wanted.value)
+
+    def clicked(self, button: Any) -> None:
+        """A button other than OK and Cancel: Apply, panel stays open."""
+        from PySide import QtWidgets
+
+        apply = QtWidgets.QDialogButtonBox.StandardButton.Apply
+        # FreeCAD passes the enum (Qt 6) or its number: compare numbers.
+        pressed = getattr(button, "value", button)
+        if self.alive and self.with_apply and int(pressed) == int(
+                apply.value):
+            self.bridge.trigger("apply_keep")
+
+    def accept(self) -> bool:
+        """OK: apply; the task stays open when applying failed."""
+        return self._button("apply")
+
+    def reject(self) -> bool:
+        """Cancel."""
+        return self._button("cancel")
+
+    def _button(self, action: str) -> bool:
+        if self.alive:
+            self.bridge.trigger(action)
+        if _current.get("task") is self:
+            return False  # still open: the page shows what went wrong
+        # The panel closed itself: FreeCAD takes the dialog down now.
+        self.alive = False
+        return True
+
+    def close_dialog(self) -> None:
+        """Take this task off the task panel, if it is still there."""
+        if not self.alive:
+            return
+        self.alive = False
+        import FreeCADGui
+
+        if FreeCADGui.Control.activeDialog():
+            FreeCADGui.Control.closeDialog()
 
 
 def _teardown() -> None:
+    from PySide import QtCore
+
     state = dict(_current)
     _current.clear()
     quick, controller = state.get("quick"), state.get("controller")
+    task = state.get("task")
     if quick is not None:
         try:
             quick.hide()
-            quick.deleteLater()
         except RuntimeError:
-            pass  # deleted with its view already
+            pass  # deleted with its dialog already
+    if task is not None and task.alive:
+        # Not from OK / Cancel (they let FreeCAD close the dialog): later,
+        # out of any QML handler that may be running.
+        QtCore.QTimer.singleShot(0, task.close_dialog)
     if controller is not None:
         controller.closed()
 
 
-def _view_widget(gui: Any, document: str) -> Any:
-    """The widget of the active 3D view of ``document``."""
-    gui_document = gui.getDocument(document)
-    if gui_document is None:
-        return None
-    view = gui_document.ActiveView
-    if not hasattr(view, "graphicsView"):
-        views = gui_document.mdiViewsOfType("Gui::View3DInventor")
-        view = views[0] if views else None
-    return None if view is None else view.graphicsView()
-
-
 def _set_height(height: float) -> None:
-    _current["height"] = int(height) + 2
-    _place()
+    """Ask for the page's height; it is given once QML is done drawing.
 
-
-def _drag(dx: float, dy: float) -> None:
-    quick = _current.get("quick")
-    if quick is None:
-        return
-    _place(quick.x() + int(dx), quick.y() + int(dy))
-    prefs.put("PanelX", quick.x())
-    prefs.put("PanelY", quick.y())
-
-
-def _place(x: int | None = None, y: int | None = None) -> None:
-    """Size the card to its content and keep it inside the view."""
-    quick, view = _current.get("quick"), _current.get("view")
-    if quick is None or view is None:
-        return
-    scale = float(_current.get("theme", {}).get("s", 1.0))
-    width = int(WIDTH * scale)
-    height = min(_current.get("height") or 400,
-                 max(view.height() - 2 * MARGIN, 120))
-    if x is None:
-        x = int(prefs.get("PanelX"))
-        x = MARGIN if x < 0 else x
-    if y is None:
-        y = int(prefs.get("PanelY"))
-        y = MARGIN if y < 0 else y
-    x = min(max(x, 0), max(view.width() - width, 0))
-    y = min(max(y, 0), max(view.height() - height, 0))
-    quick.setGeometry(x, y, width, height)
-
-
-@cache
-def _quick_class() -> type:
-    """A QQuickWidget that keeps its mouse events from the 3D view."""
-    from PySide6 import QtQuickWidgets
-
-    base = QtQuickWidgets.QQuickWidget
-
-    class PanelWidget(base):  # type: ignore[misc, valid-type]
-        def _keep(self, handler: Any, event: Any) -> None:
-            handler(self, event)
-            event.accept()
-
-        def mousePressEvent(self, event: Any) -> None:  # noqa: N802
-            self._keep(base.mousePressEvent, event)
-
-        def mouseReleaseEvent(self, event: Any) -> None:  # noqa: N802
-            self._keep(base.mouseReleaseEvent, event)
-
-        def mouseDoubleClickEvent(self, event: Any) -> None:  # noqa: N802
-            self._keep(base.mouseDoubleClickEvent, event)
-
-        def mouseMoveEvent(self, event: Any) -> None:  # noqa: N802
-            self._keep(base.mouseMoveEvent, event)
-
-        def wheelEvent(self, event: Any) -> None:  # noqa: N802
-            self._keep(base.wheelEvent, event)
-
-        def contextMenuEvent(self, event: Any) -> None:  # noqa: N802
-            event.accept()
-
-    return PanelWidget
-
-
-def _view_event(event: Any) -> bool:
-    """Keep the card inside the 3D view when the view is resized."""
+    QML reports a new height from inside its layout or its drawing:
+    resizing the widget right there makes Qt Quick start a frame inside
+    the one it is drawing ("QQuickRenderControl: beginFrame() must be
+    followed by a call to endFrame()") and the height binding loop on
+    itself. So the height waits for the event loop, and the requests
+    that come before it count once.
+    """
     from PySide import QtCore
 
-    if event.type() == QtCore.QEvent.Resize:
-        lifecycle.registry().later(SCOPE, _place)
-    return False
+    quick = _current.get("quick")
+    if quick is None or height <= 0:
+        return
+    _current["wanted_height"] = height
+    timer = _current.get("height_timer")
+    if timer is None:
+        timer = QtCore.QTimer(quick)    # goes with the widget
+        timer.setSingleShot(True)
+        timer.setInterval(0)
+        timer.timeout.connect(_apply_height)
+        _current["height_timer"] = timer
+    timer.start()
+
+
+def _apply_height() -> None:
+    quick = _current.get("quick")
+    height = _current.get("wanted_height", 0)
+    if quick is None or height <= 0:
+        return
+    new = round(height) + 2
+    heights = _current.setdefault("heights", [])
+    if heights and heights[-1] == new:
+        return
+    # Two heights in turn: a scroll bar that comes with the taller one
+    # narrows the page, which then wants the shorter one. Keep the taller.
+    if len(heights) >= 2 and heights[-2] == new:
+        new = max(new, heights[-1])
+        if new == heights[-1]:
+            return
+    heights.append(new)
+    del heights[:-4]
+    try:
+        quick.setFixedHeight(new)
+    except RuntimeError:
+        pass  # the widget went with its dialog

@@ -212,7 +212,11 @@ def start_import(path: str) -> None:
             return
     document = FreeCAD.ActiveDocument or FreeCAD.newDocument()
     controller = ImportController(document.Name, scan, path)
-    if not panel_host.open_panel(controller):
+    if panel_host.other_task_open():
+        _warn(translate("ScanLab", "Import scan"), translate(
+            "ScanLab", "Close the open task first."))
+        return
+    if not panel_host.open_panel(controller, "ImportScan.svg"):
         controller.apply()  # no panel here: import with the defaults
 
 
@@ -226,7 +230,7 @@ def edit(obj: Any) -> None:
     if scan is None:
         return
     controller = ImportController(obj.Document.Name, scan, obj=obj)
-    if panel_host.open_panel(controller):
+    if panel_host.open_panel(controller, "ScanObject.svg"):
         lifecycle.registry().on(
             panel_host.SCOPE, "slotDeletedObject",
             lambda deleted: _close_if(deleted == obj),

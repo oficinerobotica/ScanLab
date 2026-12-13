@@ -5,7 +5,9 @@
 The theme follows the running FreeCAD theme exactly as ShowRoom's panels
 do (``dtpanels/bridge.py`` there): colours are read from the palette and
 from a probe of FreeCAD's own styled widgets, the accent from the theme's
-accent colour. ScanLab's text is larger: 15 px at a ``FontScale`` of 1.
+accent colour. The style settings are ShowRoom's too: Text size
+(``FontScale``, 0.8 to 1.4 on its slider) and Section style (Flat, Inset,
+Outset, Outline). ScanLab's text is larger: 15 px at a Text size of 1.
 
 A *controller* (``import_panel``, ``align_panel``) holds a panel's state
 and logic. The bridge shows its ``state()`` to QML and forwards QML's
@@ -21,6 +23,9 @@ from typing import Any, Protocol
 from scanlab import lifecycle, prefs
 
 BASE_FONT_PX = 15
+#: Text size typed out of these bounds is brought back in (as in ShowRoom).
+FONT_SCALE_LIMITS = (0.5, 2.0)
+SECTION_STYLES = ("Flat", "Inset", "Outset", "Outline")
 
 
 class Controller(Protocol):
@@ -106,7 +111,9 @@ def make_theme() -> dict[str, Any]:
 
     card = mix(window, QtGui.QColor("#000000" if dark else "#ffffff"),
                0.30 if dark else 0.80)
-    scale = max(0.6, float(prefs.get("FontScale")))
+    low, high = FONT_SCALE_LIMITS
+    scale = min(max(float(prefs.get("FontScale")), low), high)
+    style = prefs.get("SectionStyle")
     return {
         "dark": dark,
         "window": window.name(),
@@ -123,6 +130,12 @@ def make_theme() -> dict[str, Any]:
         "family": family,
         "font": round(BASE_FONT_PX * scale),
         "s": scale,
+        "sectionStyle": style if style in SECTION_STYLES else "Flat",
+        # the bevel of the Inset and Outset sections, as in ShowRoom
+        "bevelLight": mix(window, QtGui.QColor("#ffffff"),
+                          0.25 if dark else 0.85),
+        "bevelDark": mix(window, QtGui.QColor("#000000"),
+                         0.5 if dark else 0.2),
     }
 
 
@@ -140,7 +153,6 @@ def _bridge_class() -> type:
     class PanelBridge(QtCore.QObject):  # type: ignore[misc]
         stateChanged = QtCore.Signal()  # noqa: N815 - Qt naming
         heightChanged = QtCore.Signal(float)  # noqa: N815 - Qt naming
-        dragged = QtCore.Signal(float, float)
 
         def __init__(self, controller: Controller,
                      theme: dict[str, Any]) -> None:
@@ -188,9 +200,5 @@ def _bridge_class() -> type:
         @QtCore.Slot(float)
         def setContentHeight(self, height: float) -> None:  # noqa: N802
             self.heightChanged.emit(height)
-
-        @QtCore.Slot(float, float)
-        def dragBy(self, dx: float, dy: float) -> None:  # noqa: N802
-            self.dragged.emit(dx, dy)
 
     return PanelBridge

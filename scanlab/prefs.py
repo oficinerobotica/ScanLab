@@ -17,10 +17,15 @@ PATH = "User parameter:BaseApp/Preferences/Mod/ScanLab"
 DEFAULTS: dict[str, Any] = {
     "ProxyTriangles": lod.DEFAULT_BUDGET,  # navigation proxy budget
     "ProxyDelayMs": 250,  # still time before the full scan comes back
-    "FontScale": 1.0,  # panels' text, 1.0 = 15 px
-    "PanelX": -1,  # panel position in the 3D view area, -1 = default
-    "PanelY": -1,
+    "FontScale": 1.0,  # panels' text, 1.0 = 15 px (as ShowRoom's Text size)
+    "SectionStyle": "Flat",  # cards of the panels (as ShowRoom's)
     "LastDirectory": "",
+    "FitKind": "Cylinder",  # shape the Fit panel starts with
+    "FitTolerance": 0.1,  # mm, RANSAC tolerance the Fit panel starts with
+    "FitRound": True,  # round fitted sizes to standard values
+    "CutPlane": "XY",  # plane the Section to sketch panel starts with
+    "CutTolerance": 0.2,  # mm, largest distance from the sketch
+    "CutAxisLines": True,  # lines near the axes horizontal / vertical
 }
 
 _GETTERS = {bool: "GetBool", int: "GetInt", float: "GetFloat",

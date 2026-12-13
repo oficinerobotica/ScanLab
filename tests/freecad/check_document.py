@@ -22,7 +22,7 @@ import numpy as np  # noqa: E402
 
 from scanlab.core import geometry, mesh_io  # noqa: E402
 from scanlab.features import AlignFrame, ScanObject  # noqa: E402
-from tests.conftest import box_mesh, random_rotation  # noqa: E402
+from tests.shapes import box_mesh, random_rotation  # noqa: E402
 
 
 def moved_box():

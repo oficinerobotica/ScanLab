@@ -9,8 +9,10 @@ waits for it. "Auto-align (PCA)" replaces the painted features with the
 principal axes; painting again goes back to 3-2-1.
 
 Like the Import panel it edits a draft: the alignment object is created
-or changed, and the scan moved or the LCS placed, only by Apply, as one
-undo step.
+or changed, and the scan moved or the LCS placed, only by OK or Apply,
+each one undo step. Apply keeps the panel open, so the alignment can be
+refined and applied again; the next Apply or OK updates the same
+alignment object.
 """
 
 from __future__ import annotations
@@ -61,6 +63,7 @@ class AlignController:
     """State and actions of the Align panel."""
 
     qml = "AlignPanel.qml"
+    has_apply = True  # an Apply button in the task box
 
     def __init__(self, scan_obj: Any, frame_obj: Any = None) -> None:
         self.scan_obj = scan_obj
@@ -80,6 +83,7 @@ class AlignController:
         self.result: Alignment | None = None
         self.problem = ""
         self.redraw_pending = False
+        self.applied = 0  # Apply presses since the panel opened
 
     # --------------------------------------------------------- lifecycle
     def started(self) -> None:
@@ -92,9 +96,10 @@ class AlignController:
         gui_document = FreeCADGui.getDocument(self.document)
         for view in gui_document.mdiViewsOfType("Gui::View3DInventor"):
             brush.attach(view)
-        watched = [o for o in (self.scan_obj, self.frame_obj) if o]
+        # The alignment may appear later (Apply): look it up on each event.
         registry.on(scope, "slotDeletedObject",
-                    lambda obj: _close_if(obj in watched))
+                    lambda obj: _close_if(obj in (self.scan_obj,
+                                                  self.frame_obj)))
         self._fit()
         self._draw_regions()
         panel_host.refresh()
@@ -131,6 +136,7 @@ class AlignController:
             "problem": self.problem,
             "canApply": self.result is not None,
             "isNew": self.frame_obj is None,
+            "applied": self.applied,
         }
 
     def _step(self, key: str) -> dict[str, Any]:
@@ -227,6 +233,9 @@ class AlignController:
         elif action == "apply":
             self.apply()
             panel_host.close()
+        elif action == "apply_keep":
+            self.apply()
+            self.applied += 1
         elif action == "cancel":
             panel_host.close()
 
@@ -320,7 +329,7 @@ def _rgb(color: str) -> tuple[float, float, float]:
 
 
 def _open(controller: AlignController) -> None:
-    if panel_host.open_panel(controller):
+    if panel_host.open_panel(controller, "AlignScan.svg"):
         controller.started()
 
 

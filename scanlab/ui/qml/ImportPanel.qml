@@ -19,12 +19,10 @@ Item {
 
     SLPanel {
         id: panel
-        anchors.fill: parent
+        width: parent.width
+        height: parent.height
         th: theme
-        title: root.st.title || ""
         subtitle: root.st.subtitle || ""
-        onCloseRequested: bridge.trigger("cancel")
-        onDragged: (dx, dy) => bridge.dragBy(dx, dy)
         onWantedHeightChanged: bridge.setContentHeight(wantedHeight)
         Component.onCompleted: bridge.setContentHeight(wantedHeight)
 
@@ -74,11 +72,11 @@ Item {
             onCommitted: (value) => bridge.set("scale", value)
         }
 
-        Rectangle {
+        SLSection {
+            th: theme
+            fill: theme.field
             width: parent.width
             height: size.implicitHeight + theme.px(24)
-            radius: theme.radiusSmall
-            color: theme.field
             SLInfoRow {
                 id: size
                 th: theme
@@ -97,6 +95,7 @@ Item {
 
         SLSwitch {
             th: theme
+            objectName: "toOrigin"
             visible: root.st.isNew || false
             text: qsTranslate("ScanLab", "Place on the origin")
             checked: root.st.toOrigin || false
@@ -143,20 +142,5 @@ Item {
             wrapMode: Text.WordWrap
         }
 
-        footer: [
-            SLButton {
-                th: theme
-                width: (panel.width - 2 * theme.pad - theme.px(10)) / 2
-                text: qsTranslate("ScanLab", "Cancel")
-                onClicked: bridge.trigger("cancel")
-            },
-            SLButton {
-                th: theme
-                width: (panel.width - 2 * theme.pad - theme.px(10)) / 2
-                primary: true
-                text: root.st.applyLabel || ""
-                onClicked: bridge.trigger("apply")
-            }
-        ]
     }
 }

@@ -56,10 +56,15 @@ class Brush:
         self.painting = False
         self.erasing = False
         self._last_pick = 0.0
+        self._keep: list[Any] = []
 
     def attach(self, view: Any) -> None:
         """Paint in ``view`` until the scope is released."""
-        widget = view.graphicsView().viewport()
+        # The wrapper of the graphics view must outlive the viewport's:
+        # when it goes, PySide marks the viewport's wrapper deleted too.
+        graphics = view.graphicsView()
+        widget = graphics.viewport()
+        self._keep.append(graphics)
         lifecycle.registry().event_filter(
             self.scope, widget, lambda event: self._event(view, widget, event)
         )

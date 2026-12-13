@@ -16,7 +16,7 @@ import pytest
 from scanlab.core import alignment, geometry
 from scanlab.core.alignment import AlignmentError, Options
 from scanlab.core.fitting import FitError, fit_line, fit_plane
-from tests.conftest import box_mesh, random_rotation
+from tests.shapes import box_mesh, random_rotation
 
 NOISE = 0.01  # mm, a good structured-light scanner
 

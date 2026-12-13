@@ -2,8 +2,8 @@
 # Copyright (c) 2026 OficineRobotica
 """Least-squares fits of simple shapes to points.
 
-Release 0.1 needs the plane and the line, for the 3-2-1 alignment. The
-cylinder, sphere and cone (with RANSAC against outliers) join them in 0.2.
+The plane and the line of the 3-2-1 alignment. Cylinders, spheres and
+cones, and RANSAC against outliers, are in ``primitives``.
 
 Both fits use the singular value decomposition of the centred points: the
 direction of least spread is a plane's normal, the direction of most

@@ -65,6 +65,27 @@ def screenshot(name):
             os.path.join(folder, name + ".png"))
 
 
+def click_task_button(which):
+    """Press a button of the task box, as the user does."""
+    from PySide6.QtTest import QTest
+
+    main_window = FreeCADGui.getMainWindow()
+    for box in main_window.findChildren(QtWidgets.QDialogButtonBox):
+        button = box.button(which)
+        if button is not None and button.isVisible():
+            QTest.mouseClick(button, QtCore.Qt.LeftButton)
+            return
+    raise AssertionError("no task button to press")
+
+
+def close_message_box():
+    """Close the message box that is open, with its default button."""
+    box = QtWidgets.QApplication.activeModalWidget()
+    if isinstance(box, QtWidgets.QMessageBox):
+        log("message box:", box.text())
+        box.done(0)
+
+
 def check(condition, what):
     if not condition:
         raise AssertionError(what)
@@ -76,7 +97,7 @@ def main():
     from scanlab.core import geometry
     from scanlab.features.AlignFrame import is_align_frame
     from scanlab.ui import align_panel, import_panel, panel_host
-    from tests.conftest import box_mesh, random_rotation
+    from tests.shapes import box_mesh, random_rotation
 
     FreeCADGui.activateWorkbench("ScanLabWorkbench")
     true, faces = box_mesh(divisions=60)
@@ -91,11 +112,25 @@ def main():
     check(controller is not None, "import panel open")
     screenshot("import_panel")
     check(controller.state()["unitIndex"] == 1, "unit guessed as mm")
+    check(bool(FreeCADGui.Control.activeDialog()), "import panel in tasks")
     controller.set("budget", 20000)
+    # A real click on the page toggles "Place on the origin".
+    from PySide6.QtTest import QTest
+
+    quick = panel_host._current["quick"]
+    switch = quick.rootObject().findChild(QtCore.QObject, "toOrigin")
+    centre = switch.mapToScene(QtCore.QPointF(switch.width() - 10,
+                                              switch.height() / 2))
+    before = controller.to_origin
+    QTest.mouseClick(quick, QtCore.Qt.LeftButton, QtCore.Qt.NoModifier,
+                     centre.toPoint())
+    pump(200)
+    check(controller.to_origin != before, "a click on the page works")
     controller.set("toOrigin", False)
-    controller.trigger("apply")
+    click_task_button(QtWidgets.QDialogButtonBox.StandardButton.Ok)
     pump(300)
-    check(panel_host.current() is None, "import panel closed by Import")
+    check(panel_host.current() is None, "import panel closed by OK")
+    check(not FreeCADGui.Control.activeDialog(), "task closed by OK")
     scans = [o for o in doc.Objects if o.TypeId == "App::GeometryPython"]
     check(len(scans) == 1, "one scan in the document")
     scan = scans[0]
@@ -173,9 +208,23 @@ def main():
     check(vp.regions.getNumChildren() == 3, "three regions drawn")
     screenshot("align_panel")
 
-    # A sketch created and edited while the panel is open.
+    # A sketch created while the panel is open. Editing it is refused while
+    # the panel holds the task panel (FreeCAD says so, as with any task);
+    # after Cancel it works.
     sketch = doc.addObject("Sketcher::SketchObject", "Sketch")
     doc.recompute()
+    pump(100)
+    check(panel_host.current() is align, "panel open after a new sketch")
+    QtCore.QTimer.singleShot(500, close_message_box)
+    FreeCADGui.ActiveDocument.setEdit(sketch.Name)
+    pump(800)
+    check(panel_host.current() is align, "panel still open after refusal")
+    click_task_button(QtWidgets.QDialogButtonBox.StandardButton.Cancel)
+    pump(300)
+    check(panel_host.current() is None, "panel closed by Cancel")
+    check(not any(s.startswith("panel") for s in
+                  lifecycle.registry().scopes()), "its hooks released")
+    check(vp.regions.getNumChildren() == 0, "regions gone after Cancel")
     FreeCADGui.ActiveDocument.setEdit(sketch.Name)
     pump(300)
     check(lifecycle.editing_other(), "sketch in edit")
@@ -188,12 +237,27 @@ def main():
     check(vp.shaded_switch.whichChild.getValue() == 0,
           "no proxy while a sketch is in edit")
     FreeCADGui.ActiveDocument.resetEdit()
+    FreeCADGui.Control.closeDialog()
     doc.recompute()
     pump(300)
-    check(panel_host.current() is align, "panel still open after sketch")
+    check(not FreeCADGui.Control.activeDialog(), "sketch task closed")
 
-    align.trigger("apply")
+    # Paint again in a new panel.
+    align_panel.start(scan)
+    pump(200)
+    align = panel_host.current()
+    check(isinstance(align, align_panel.AlignController), "align reopened")
+    for key, center in centers.items():
+        align.set("active", key)
+        point = data.vertices[np.argmin(
+            np.linalg.norm(local - np.array(center), axis=1))]
+        align._paint(point.astype(float), False)
+        align._stroke_end()
+        pump(100)
+
+    click_task_button(QtWidgets.QDialogButtonBox.StandardButton.Ok)
     pump(300)
+    check(not FreeCADGui.Control.activeDialog(), "align task closed by OK")
     frames = [o for o in doc.Objects if is_align_frame(o)]
     check(len(frames) == 1 and frames[0].Status == "", "alignment created")
     corner = scan.Placement.multVec(FreeCAD.Vector(
@@ -216,6 +280,7 @@ def main():
     panel_host.current().trigger("cancel")
     pump(100)
     check(scan.Unit == "mm", "cancel changes nothing")
+    check(not FreeCADGui.Control.activeDialog(), "task closed by cancel")
 
     # Undo puts the scan back where it was.
     doc.undo()

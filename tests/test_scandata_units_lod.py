@@ -18,7 +18,7 @@ from scanlab.core.scandata import (
     load_archive,
     save_archive,
 )
-from tests.conftest import box_mesh
+from tests.shapes import box_mesh
 
 
 def welded_box(divisions: int) -> ScanData:

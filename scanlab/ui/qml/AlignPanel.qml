@@ -20,12 +20,10 @@ Item {
 
     SLPanel {
         id: panel
-        anchors.fill: parent
+        width: parent.width
+        height: parent.height
         th: theme
-        title: root.st.title || ""
         subtitle: root.st.subtitle || ""
-        onCloseRequested: bridge.trigger("cancel")
-        onDragged: (dx, dy) => bridge.dragBy(dx, dy)
         onWantedHeightChanged: bridge.setContentHeight(wantedHeight)
         Component.onCompleted: bridge.setContentHeight(wantedHeight)
 
@@ -153,6 +151,16 @@ Item {
             wrapMode: Text.WordWrap
         }
 
+        Text {
+            width: parent.width
+            visible: (root.st.applied || 0) > 0
+            text: qsTranslate("ScanLab", "Applied. Change what you like and Apply again, or OK to close.")
+            color: theme.ok
+            font.family: theme.family
+            font.pixelSize: theme.fontSmall
+            wrapMode: Text.WordWrap
+        }
+
         Rectangle { width: parent.width; height: 1; color: theme.line }
 
         Column {
@@ -188,21 +196,5 @@ Item {
             onClicked: bridge.trigger("pca")
         }
 
-        footer: [
-            SLButton {
-                th: theme
-                width: (panel.width - 2 * theme.pad - theme.px(10)) / 2
-                text: qsTranslate("ScanLab", "Cancel")
-                onClicked: bridge.trigger("cancel")
-            },
-            SLButton {
-                th: theme
-                width: (panel.width - 2 * theme.pad - theme.px(10)) / 2
-                primary: true
-                enabled: root.st.canApply || false
-                text: qsTranslate("ScanLab", "Apply")
-                onClicked: bridge.trigger("apply")
-            }
-        ]
     }
 }

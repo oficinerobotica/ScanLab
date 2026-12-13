@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: LGPL-2.1-or-later -->
+<!-- Copyright (c) 2026 OficineRobotica -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<g opacity="0.55"><path d="M6 50 L12 26 L28 14 L46 18 L58 34 L52 54 L24 58 Z" fill="#1f6f69" stroke="#0e3b38" stroke-width="2.5" stroke-linejoin="round"/></g>
+<path d="M20 22 L20 46 A12 5 0 0 0 44 46 L44 22" fill="#39c5bb" stroke="#0e3b38" stroke-width="2.5" stroke-linejoin="round"/>
+<ellipse cx="32" cy="22" rx="12" ry="5" fill="#7fe0d8" stroke="#0e3b38" stroke-width="2.5"/>
+<path d="M32 6 L32 60" stroke="#f2c14e" stroke-width="3" stroke-linecap="round" stroke-dasharray="5 4"/>
+<g fill="#f0736b"><circle cx="14" cy="34" r="2.2"/><circle cx="50" cy="30" r="2.2"/><circle cx="52" cy="44" r="2.2"/></g>
+</svg>

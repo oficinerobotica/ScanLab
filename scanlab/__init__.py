@@ -8,7 +8,7 @@ Packages:
 * ``features``: the document objects (FeaturePython) and their views;
 * ``commands``: one module per toolbar command;
 * ``viewport``: Coin nodes and interaction in the 3D view;
-* ``ui``: the floating QML panels.
+* ``ui``: the QML panels, in the task panel.
 
 Every observer, callback, sensor and timer goes through ``lifecycle``.
 """

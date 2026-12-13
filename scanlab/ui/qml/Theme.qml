@@ -26,6 +26,10 @@ QtObject {
     readonly property color ok: source.ok || "#4cc38a"
     readonly property color warn: source.warn || "#e6b043"
     readonly property color bad: source.bad || "#f0736b"
+    // Section style, as in ShowRoom: Flat, Inset, Outset or Outline.
+    readonly property string sectionStyle: source.sectionStyle || "Flat"
+    readonly property color bevelLight: source.bevelLight || "#4f5156"
+    readonly property color bevelDark: source.bevelDark || "#161616"
 
     readonly property int radius: px(14)
     readonly property int radiusSmall: px(10)

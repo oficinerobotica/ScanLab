@@ -24,6 +24,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 from scanlab import icon, lifecycle, prefs
 from scanlab.core import lod, units
 from scanlab.core.scandata import ScanData, load_archive, save_archive
@@ -298,12 +300,13 @@ class ViewProviderScan:
         self.points_switch.addChild(self.full.point_view)
         self.points_switch.addChild(self.light.point_view)
         self.regions = coin.SoSeparator()
+        self.curves = coin.SoSeparator()
         shaded, points = coin.SoSeparator(), coin.SoSeparator()
         for node in (self.material, self.style, offset, self.shaded_switch,
-                     self.regions):
+                     self.regions, self.curves):
             shaded.addChild(node)
         for node in (self.material, self.style, self.points_switch,
-                     self.regions):
+                     self.regions, self.curves):
             points.addChild(node)
         vobj.addDisplayMode(shaded, "Shaded")
         vobj.addDisplayMode(points, "Points")
@@ -427,15 +430,51 @@ class ViewProviderScan:
                 group.addChild(node)
             self.regions.addChild(group)
 
+    def show_curves(
+        self, curves: list[tuple[Any, tuple[float, float, float], float]]
+    ) -> None:
+        """Draw polylines on the scan: (points (N, 3) in mm, colour, width).
+
+        A section lies on the scan's surface: the shaded scan is pushed
+        back (its polygon offset), so the lines stay in front.
+        """
+        from pivy import coin
+
+        from scanlab.viewport.scan_nodes import _fill
+
+        if not hasattr(self, "curves"):
+            return
+        self.curves.removeAllChildren()
+        for points, color, width in curves:
+            if len(points) < 2:
+                continue
+            group = coin.SoSeparator()
+            unlit = coin.SoLightModel()
+            unlit.model = coin.SoLightModel.BASE_COLOR
+            material = coin.SoMaterial()
+            material.diffuseColor = color
+            style = coin.SoDrawStyle()
+            style.lineWidth = width
+            coords = coin.SoCoordinate3()
+            _fill(coords.point, np.asarray(points, dtype=np.float32))
+            line = coin.SoLineSet()
+            line.numVertices = len(points)
+            for node in (unlit, material, style, coords, line):
+                group.addChild(node)
+            self.curves.addChild(group)
+
     # --------------------------------------------------------------- tree
     def claimChildren(self) -> list[Any]:  # noqa: N802
-        """Alignments of this scan sit under it in the tree."""
+        """Alignments, fits and sections of this scan sit under it."""
         from scanlab.features.AlignFrame import is_align_frame
+        from scanlab.features.FitPrimitive import is_fit
+        from scanlab.features.SectionSketch import is_section
 
         obj = self.vobj.Object
         return [
             o for o in obj.InList
-            if is_align_frame(o) and getattr(o, "Scan", None) == obj
+            if (is_align_frame(o) or is_fit(o) or is_section(o))
+            and getattr(o, "Scan", None) == obj
         ]
 
     def doubleClicked(self, vobj: Any) -> bool:  # noqa: N802
@@ -453,6 +492,10 @@ class ViewProviderScan:
         settings.triggered.connect(lambda: self.doubleClicked(vobj))
         align = menu.addAction(translate("ScanLab", "Align 3-2-1…"))
         align.triggered.connect(lambda: self._align(vobj))
+        fit = menu.addAction(translate("ScanLab", "Fit primitive…"))
+        fit.triggered.connect(lambda: self._fit(vobj))
+        cut = menu.addAction(translate("ScanLab", "Section to sketch…"))
+        cut.triggered.connect(lambda: self._section(vobj))
 
     @staticmethod
     def _align(vobj: Any) -> None:
@@ -462,6 +505,24 @@ class ViewProviderScan:
             align_panel.start(vobj.Object)
         except Exception as error:  # noqa: BLE001 - Qt slot
             lifecycle.report_error("Align 3-2-1", error)
+
+    @staticmethod
+    def _fit(vobj: Any) -> None:
+        from scanlab.ui import fit_panel
+
+        try:
+            fit_panel.start(vobj.Object)
+        except Exception as error:  # noqa: BLE001 - Qt slot
+            lifecycle.report_error("Fit primitive", error)
+
+    @staticmethod
+    def _section(vobj: Any) -> None:
+        from scanlab.ui import section_panel
+
+        try:
+            section_panel.start(vobj.Object)
+        except Exception as error:  # noqa: BLE001 - Qt slot
+            lifecycle.report_error("Section to sketch", error)
 
     def onDelete(self, vobj: Any, subelements: Any) -> bool:  # noqa: N802
         """Remove the hooks of a scan that is deleted."""
